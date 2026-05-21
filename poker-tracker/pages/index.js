@@ -4,15 +4,19 @@ import { supabase } from '../lib/supabase'
 import ProfitChart from '../components/ProfitChart'
 
 const SITES = ['Winamax', 'Betclic']
-const GAME_TYPES = ['Cash Game', 'MTT', 'SNG', 'Spin & Go']
-const STAKES = ['NL2', 'NL5', 'NL10', 'NL20', 'NL50', 'NL100', 'Autre']
+const ABI_OPTIONS = ['1€', '2€', '5€', '10€', '20€', '30€', '50€', '100€', 'Autre']
 
 const formatEuro = (v) => v >= 0 ? `+${v.toFixed(2)} €` : `${v.toFixed(2)} €`
 const colorVal = (v) => v > 0 ? '#4ade80' : v < 0 ? '#f87171' : '#94a3b8'
 
 const initialForm = {
-  site: 'Winamax', type: 'Cash Game', stakes: 'NL10',
-  buyin: '', cashout: '', date: new Date().toISOString().split('T')[0], note: '',
+  site: 'Winamax',
+  type: 'MTT',
+  stakes: '10€',
+  buyin: '',
+  result: '',
+  date: new Date().toISOString().split('T')[0],
+  note: '',
 }
 
 export default function Home() {
@@ -24,10 +28,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
-  // Load sessions from Supabase on mount
-  useEffect(() => {
-    fetchSessions()
-  }, [])
+  useEffect(() => { fetchSessions() }, [])
 
   const fetchSessions = async () => {
     setLoading(true)
@@ -57,24 +58,25 @@ export default function Home() {
 
   const handleSubmit = async () => {
     const buyin = parseFloat(form.buyin)
-    const cashout = parseFloat(form.cashout)
-    if (isNaN(buyin) || isNaN(cashout)) return
-    const result = cashout - buyin
+    const result = parseFloat(form.result)
+    if (isNaN(buyin) || isNaN(result)) return
+    // cashout = buyin + result (pour compatibilité avec la DB et le graphique)
+    const cashout = buyin + result
     setSaving(true)
 
     if (editId !== null) {
       const { error } = await supabase
         .from('sessions')
-        .update({ site: form.site, type: form.type, stakes: form.stakes, buyin, cashout, result, date: form.date, note: form.note })
+        .update({ site: form.site, type: 'MTT', stakes: form.stakes, buyin, cashout, result, date: form.date, note: form.note })
         .eq('id', editId)
       if (!error) {
-        setSessions(prev => prev.map(s => s.id === editId ? { ...s, ...form, buyin, cashout, result } : s))
+        setSessions(prev => prev.map(s => s.id === editId ? { ...s, site: form.site, type: 'MTT', stakes: form.stakes, buyin, cashout, result, date: form.date, note: form.note } : s))
       }
       setEditId(null)
     } else {
       const { data, error } = await supabase
         .from('sessions')
-        .insert([{ site: form.site, type: form.type, stakes: form.stakes, buyin, cashout, result, date: form.date, note: form.note }])
+        .insert([{ site: form.site, type: 'MTT', stakes: form.stakes, buyin, cashout, result, date: form.date, note: form.note }])
         .select()
       if (!error && data) {
         setSessions(prev => [data[0], ...prev])
@@ -87,7 +89,15 @@ export default function Home() {
   }
 
   const handleEdit = (s) => {
-    setForm({ site: s.site, type: s.type, stakes: s.stakes, buyin: String(s.buyin), cashout: String(s.cashout), date: s.date, note: s.note || '' })
+    setForm({
+      site: s.site,
+      type: 'MTT',
+      stakes: s.stakes,
+      buyin: String(s.buyin),
+      result: String(s.result),
+      date: s.date,
+      note: s.note || '',
+    })
     setEditId(s.id)
     setShowForm(true)
   }
@@ -97,10 +107,13 @@ export default function Home() {
     setSessions(prev => prev.filter(s => s.id !== id))
   }
 
+  const resultVal = parseFloat(form.result)
+  const buyinVal = parseFloat(form.buyin)
+
   return (
     <>
       <Head>
-        <title>Poker Tracker</title>
+        <title>Poker Tracker MTT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#0f1117" />
       </Head>
@@ -114,7 +127,7 @@ export default function Home() {
               <h1 style={{ fontFamily: "'Syne', sans-serif", fontSize: 28, fontWeight: 800, margin: 0, letterSpacing: '-1px', color: '#fff' }}>
                 ♠ Poker Tracker
               </h1>
-              <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13 }}>Winamax · Betclic</p>
+              <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13 }}>MTT · Winamax · Betclic</p>
             </div>
             <button
               onClick={() => { setShowForm(!showForm); setEditId(null); setForm(initialForm) }}
@@ -143,29 +156,77 @@ export default function Home() {
           {showForm && (
             <div style={{ background: '#161824', border: '1px solid #1e2130', borderRadius: 14, padding: 20, marginBottom: 24 }}>
               <h3 style={{ margin: '0 0 16px', fontFamily: "'Syne', sans-serif", fontSize: 16, color: '#c7d2fe' }}>
-                {editId ? '✏️ Modifier la session' : '📝 Nouvelle session'}
+                {editId ? '✏️ Modifier la session' : '📝 Nouvelle session MTT'}
               </h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Site</label>
-                  <select value={form.site} onChange={e => setForm(f => ({ ...f, site: e.target.value }))}>{SITES.map(s => <option key={s}>{s}</option>)}</select></div>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Type</label>
-                  <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>{GAME_TYPES.map(t => <option key={t}>{t}</option>)}</select></div>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Stakes</label>
-                  <select value={form.stakes} onChange={e => setForm(f => ({ ...f, stakes: e.target.value }))}>{STAKES.map(s => <option key={s}>{s}</option>)}</select></div>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Date</label>
-                  <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} /></div>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Buy-in (€)</label>
-                  <input type="number" placeholder="50" value={form.buyin} onChange={e => setForm(f => ({ ...f, buyin: e.target.value }))} /></div>
-                <div><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Cash-out (€)</label>
-                  <input type="number" placeholder="80" value={form.cashout} onChange={e => setForm(f => ({ ...f, cashout: e.target.value }))} /></div>
-                <div style={{ gridColumn: '1 / -1' }}><label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Note (optionnel)</label>
-                  <textarea rows={2} placeholder="Bad beat, bonne run, tilt..." value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} style={{ resize: 'vertical' }} /></div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Site</label>
+                  <select value={form.site} onChange={e => setForm(f => ({ ...f, site: e.target.value }))}>
+                    {SITES.map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>ABI (Average Buy-In)</label>
+                  <select value={form.stakes} onChange={e => setForm(f => ({ ...f, stakes: e.target.value }))}>
+                    {ABI_OPTIONS.map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Total Buy-ins (€)</label>
+                  <input
+                    type="number"
+                    placeholder="ex: 120"
+                    min="0"
+                    value={form.buyin}
+                    onChange={e => setForm(f => ({ ...f, buyin: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>
+                    Résultat net (€) <span style={{ color: '#475569' }}>— négatif si perte</span>
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="ex: +250 ou -120"
+                    value={form.result}
+                    onChange={e => setForm(f => ({ ...f, result: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Date</label>
+                  <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>Note (optionnel)</label>
+                  <input type="text" placeholder="Final table, bad beat..." value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} />
+                </div>
+
               </div>
-              {form.buyin && form.cashout && (
-                <div style={{ marginTop: 12, padding: '10px 14px', background: '#0f1117', borderRadius: 8, fontSize: 14, color: colorVal(parseFloat(form.cashout) - parseFloat(form.buyin)) }}>
-                  Résultat estimé : {formatEuro(parseFloat(form.cashout) - parseFloat(form.buyin))}
+
+              {/* Preview */}
+              {form.buyin && form.result && !isNaN(buyinVal) && !isNaN(resultVal) && (
+                <div style={{ marginTop: 14, padding: '12px 16px', background: '#0f1117', borderRadius: 10, fontSize: 13, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                  <div>
+                    <div style={{ color: '#475569', fontSize: 11, marginBottom: 3 }}>INVESTIS</div>
+                    <div style={{ color: '#94a3b8' }}>{buyinVal.toFixed(2)} €</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#475569', fontSize: 11, marginBottom: 3 }}>RÉSULTAT NET</div>
+                    <div style={{ color: colorVal(resultVal), fontWeight: 600 }}>{formatEuro(resultVal)}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#475569', fontSize: 11, marginBottom: 3 }}>ROI SESSION</div>
+                    <div style={{ color: colorVal(resultVal) }}>{buyinVal > 0 ? ((resultVal / buyinVal) * 100).toFixed(1) + '%' : '—'}</div>
+                  </div>
                 </div>
               )}
+
               <button onClick={handleSubmit} disabled={saving}
                 style={{ marginTop: 14, width: '100%', background: saving ? '#3730a3' : '#6366f1', color: '#fff', border: 'none', borderRadius: 10, padding: 12, fontWeight: 500, fontSize: 15 }}>
                 {saving ? 'Enregistrement...' : editId ? 'Mettre à jour' : 'Enregistrer la session'}
@@ -188,7 +249,7 @@ export default function Home() {
           {/* Chart */}
           <ProfitChart sessions={sessions} filter={filter} />
 
-          {/* Loading */}
+          {/* Sessions list */}
           {loading ? (
             <div style={{ textAlign: 'center', color: '#334155', padding: '40px 0', fontSize: 14 }}>Chargement...</div>
           ) : filtered.length === 0 ? (
@@ -207,17 +268,20 @@ export default function Home() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 13, fontWeight: 500, color: s.site === 'Winamax' ? '#f97316' : '#3b82f6' }}>{s.site}</span>
                       <span style={{ fontSize: 12, color: '#475569' }}>·</span>
-                      <span style={{ fontSize: 12, color: '#94a3b8' }}>{s.type}</span>
-                      <span style={{ fontSize: 11, background: '#1e2130', padding: '2px 8px', borderRadius: 20, color: '#64748b' }}>{s.stakes}</span>
+                      <span style={{ fontSize: 12, color: '#94a3b8' }}>MTT</span>
+                      <span style={{ fontSize: 11, background: '#1e2130', padding: '2px 8px', borderRadius: 20, color: '#64748b' }}>ABI {s.stakes}</span>
                       <span style={{ fontSize: 11, color: '#475569', marginLeft: 'auto' }}>{s.date}</span>
                     </div>
                     <div style={{ marginTop: 6, fontSize: 12, color: '#475569' }}>
-                      Buy-in {s.buyin}€ → Cash-out {s.cashout}€
-                      {s.note && <span style={{ marginLeft: 8, color: '#334155', fontStyle: 'italic' }}>"{s.note}"</span>}
+                      Buy-ins : {s.buyin}€
+                      {s.note && <span style={{ marginLeft: 8, color: '#334155', fontStyle: 'italic' }}>· "{s.note}"</span>}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', minWidth: 80 }}>
                     <div style={{ fontSize: 17, fontWeight: 500, color: colorVal(s.result) }}>{formatEuro(s.result)}</div>
+                    <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                      ROI {s.buyin > 0 ? ((s.result / s.buyin) * 100).toFixed(0) + '%' : '—'}
+                    </div>
                     <div style={{ display: 'flex', gap: 6, marginTop: 6, justifyContent: 'flex-end' }}>
                       <button onClick={() => handleEdit(s)} style={{ background: '#1e2130', border: 'none', color: '#94a3b8', borderRadius: 6, padding: '3px 8px', fontSize: 11 }}>✏️</button>
                       <button onClick={() => handleDelete(s.id)} style={{ background: '#1e2130', border: 'none', color: '#f87171', borderRadius: 6, padding: '3px 8px', fontSize: 11 }}>✕</button>
